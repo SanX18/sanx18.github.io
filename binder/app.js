@@ -2,6 +2,7 @@
 {
 /* ================= utilidades ================= */
 const API = 'https://api.tcgdex.net/v2';
+const VERSION = 5;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const eur = new Intl.NumberFormat('es-ES', {style:'currency', currency:'EUR'});
@@ -121,8 +122,9 @@ function imgSrcs(o, q = 'low') {
   const lim = l => code && o.localId != null && LCODE[l] ? `${LIM}/tpci/${code}/${code}_${pad3(o.localId)}_R_${LCODE[l]}_${sz}.png` : '';
   const asian = ['ja', 'ko'].includes(L) || ['ja', 'ko'].includes(o.src);
   const limJP = o.setId && o.localId != null ? `${LIM}/tpc/${o.setId}/${o.setId}_${pad3(o.localId)}_R_JP_${sz}.png` : '';
+  const ptcg = /^[a-z]+$/i.test(o.setId || '') && /^\d+$/.test(String(o.localId)) ? `https://images.pokemontcg.io/${o.setId.toLowerCase()}/${parseInt(o.localId, 10)}${q === 'high' ? '_hires' : ''}.png` : '';
   const out = asian ? [tc(L), tc('ja'), limJP, base && `${base}/${q}.webp`]
-                    : [tc(L), lim(L), tc('en'), lim('en'), base && `${base}/${q}.webp`];
+                    : [tc(L), lim(L), tc('en'), lim('en'), ptcg, base && `${base}/${q}.webp`];
   return [...new Set(out.filter(Boolean))];
 }
 /* avisa si la imagen que cargó no está en el idioma pedido */
@@ -145,7 +147,7 @@ async function setInfo(src, setId) {
   const s = await api(src, '/sets/' + encodeURIComponent(setId), 7 * 864e5);
   if (!s) return null;
   return { id: s.id, name: s.name, logo: s.logo || '', symbol: s.symbol || '', total: s.cardCount?.official || s.cardCount?.total || 0,
-           serie: s.serie ? { id: s.serie.id, name: s.serie.name } : { id: 'otros', name: 'Otros' }, date: s.releaseDate || '', code: codeOf(s.id, s.tcgOnline) };
+           serie: s.serie ? { id: s.serie.id, name: s.serie.name } : { id: 'otros', name: 'Otros' }, date: s.releaseDate || '', code: codeOf(s.id, s.abbreviation?.official || s.abbreviations?.official || s.tcgOnline) };
 }
 
 /* ================= precios ================= */
@@ -534,7 +536,7 @@ async function viewSet(id, name) {
   if (!s) return { title: name, html: '<div class="msg">Colección no encontrada.</div>' };
   let cards = s.cards || [];
   /* respaldo de imágenes en inglés para colecciones internacionales */
-  const ctx = { lang: L, src, code: codeOf(s.id, s.tcgOnline), setId: s.id, serieId: s.serie?.id };
+  const ctx = { lang: L, src, code: codeOf(s.id, s.abbreviation?.official || s.abbreviations?.official || s.tcgOnline), setId: s.id, serieId: s.serie?.id };
   const owned = {};
   for (const it of S.items) if (it.src === src && it.set?.id === s.id) owned[it.cardId] = (owned[it.cardId] || 0) + (it.qty || 1);
   const ownN = Object.keys(owned).length, tot = s.cardCount?.official || cards.length;
@@ -634,6 +636,7 @@ async function viewCard(src, id) {
     html: `<div class="cd">
       <div><div class="big">${cimg(imgO, c.name, { q: 'high', flag: true, foil: sel !== 'normal' ? sel : '' })}</div>
         <div class="vsw ilang" role="group" aria-label="Idioma de la imagen">${ilangs.map(l => `<button class="chip" data-act="ilang" data-l="${l}" aria-pressed="${l === il}">${LANGS[l]?.s || l}</button>`).join('')}</div>
+        <details class="diag"><summary>¿No se ve la imagen?</summary><p class="note">La app prueba estas fuentes en orden. Toca una para ver si existe:</p><ol>${imgSrcs(imgO, 'high').map(u => `<li><a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https:\/\//, ''))}</a></li>`).join('')}</ol></details>
         <div class="vsw" role="group" aria-label="Variante">${av.map(v => `<button class="chip" data-act="vsel" data-v="${v}" aria-pressed="${v === sel}">${esc(VARS[v]?.n || v)}${mine.some(it => it.variant === v) ? ' ✓' : ''}</button>`).join('')}</div>
       </div>
       <div>
@@ -779,7 +782,7 @@ async function viewCollSet(src, setId) {
       const have = new Set(mineAll.map(i => i.cardId));
       const L0 = Object.keys(LANGS).find(l => LANGS[l].api === src) || 'en';
       missing = (s?.cards || []).filter(c => !have.has(c.id)).map(c => ({ miss: true, cardId: c.id, name: c.name, localId: c.localId,
-        o: { base: c.image || '', lang: L0, src, setId: s.id, serieId: s.serie?.id, code: codeOf(s.id, s.tcgOnline), localId: c.localId } }));
+        o: { base: c.image || '', lang: L0, src, setId: s.id, serieId: s.serie?.id, code: codeOf(s.id, s.abbreviation?.official || s.abbreviations?.official || s.tcgOnline), localId: c.localId } }));
     } catch { toast('No se pudo cargar la colección completa'); }
   }
   const tiles = [...mineAll.map(it => ({ ...it })), ...missing].sort((a, b) => numLocal(a.localId) - numLocal(b.localId) || String(a.localId).localeCompare(String(b.localId)) || (a.variant || '').localeCompare(b.variant || ''));
@@ -874,7 +877,7 @@ async function viewSettings() {
       <p class="note">Fuente: TCGdex (precios de Cardmarket en € y TCGplayer en $). Cardmarket da un precio que mezcla todos los idiomas, así que para cartas en un idioma concreto puedes poner tu propio precio en cada carta. Historial guardado: ${days} ${days === 1 ? 'día' : 'días'}.</p>
       <h2>Datos</h2>
       <button class="btn dan full" data-act="wipe">Borrar toda la colección</button>
-      <p class="note">Mi Binder · app personal. Datos de cartas e imágenes de TCGdex. Pokémon es una marca de Nintendo, Creatures y GAME FREAK; esta app no está afiliada.</p>`,
+      <p class="note">Mi Binder v${VERSION} · app personal. Datos de cartas e imágenes de TCGdex. Pokémon es una marca de Nintendo, Creatures y GAME FREAK; esta app no está afiliada.</p>`,
     after() {
       $('#s-rate').onchange = e => { const v = parseNum(e.target.value); if (v) { S.settings.rate = v; save('settings'); toast('Guardado'); } };
       $('#s-ttl').onchange = e => { S.settings.ttlH = +e.target.value; save('settings'); toast('Guardado'); };
