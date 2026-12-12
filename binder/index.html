@@ -160,6 +160,27 @@ details.grp .setrow{background:var(--s2)}
 </style>
 
 <style>
+/* añadido rápido */
+.qbar{position:sticky;top:var(--toph,64px);z-index:15;margin:0 -16px 8px;padding:8px 16px 4px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.qrow{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.ql{font-size:13px;color:var(--mut);font-weight:600}
+.qlang{margin-left:auto;font-size:13px;font-weight:700;background:var(--s1);border-radius:10px;padding:6px 10px}
+.seg{display:flex;background:var(--s1);border-radius:12px;padding:3px}
+.seg:last-child{margin-left:auto}
+.seg button{padding:7px 12px;border-radius:9px;font-size:14px;font-weight:600;color:var(--mut);min-height:36px}
+.seg button[aria-pressed=true]{background:var(--acc);color:var(--acc-ink)}
+.qchips{padding-bottom:4px}
+.qchips .chip{padding:6px 12px;min-height:34px;font-size:13px}
+.tmain{display:block;width:100%;text-align:left;border-radius:6%;transition:transform .08s}
+.tmain:active{transform:scale(.95)}
+.tbtn{position:absolute;z-index:4;width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.72);color:#fff;font-weight:800;font-size:18px;display:grid;place-items:center;line-height:1}
+.tbtn[hidden]{display:none}
+.tw{position:relative}
+.tminus{left:5px;bottom:5px}
+.tinfo{right:5px;bottom:5px;font-size:15px;font-family:Georgia,serif;font-style:italic}
+.badge[hidden]{display:none}
+.badge.pop{animation:pop .25s ease-out}
+@keyframes pop{50%{transform:scale(1.35)}}
 /* card detail */
 .cd{display:grid;gap:18px}
 @media(min-width:760px){.cd{grid-template-columns:minmax(0,340px) minmax(0,1fr);align-items:start}}

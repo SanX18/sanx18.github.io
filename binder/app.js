@@ -232,6 +232,7 @@ async function render(keepScroll = false) {
     <h1>${esc(out.title)}${out.sub ? `<span class="sub">${esc(out.sub)}</span>` : ''}</h1>
     <span id="sync" class="${syncing ? 'on' : ''}"><i class="spin"></i> ${esc(syncText)}</span>${out.right || ''}`;
   $('#view').innerHTML = out.html;
+  document.documentElement.style.setProperty('--toph', $('#top').offsetHeight + 'px');
   out.after && out.after();
   window.scrollTo(0, keepScroll ? (top.y || 0) : 0);
 }
@@ -355,6 +356,92 @@ async function viewSerie(id, name) {
     }).join('') || '<div class="msg">Sin colecciones.</div>'}</div>`
   };
 }
+/* ---------- añadido rápido ---------- */
+const QV = ['auto', 'normal', 'holo', 'reverse', 'pokeball', 'masterball', 'first'];
+function quickBar(L) {
+  const qv = S.settings.qv || 'auto', tap = S.settings.qtap || 'add';
+  const plangs = L === 'ja' ? ['ja', 'ko'] : [L];
+  const pl = plangs.includes(S.settings.qlang) ? S.settings.qlang : L;
+  return `<div class="qbar">
+    <div class="qrow"><span class="ql">Al tocar</span><div class="seg">${[['add', 'Añadir'], ['view', 'Ver ficha']].map(([k, n]) => `<button data-act="qtap" data-v="${k}" aria-pressed="${tap === k}">${n}</button>`).join('')}</div>
+      ${plangs.length > 1 ? `<div class="seg">${plangs.map(k => `<button data-act="qlang" data-v="${k}" aria-pressed="${pl === k}">${LANGS[k].s}</button>`).join('')}</div>` : `<span class="qlang">${LANGS[L].n}</span>`}</div>
+    ${tap === 'add' ? `<div class="chips qchips">${QV.map(v => `<button class="chip" data-act="qv" data-v="${v}" aria-pressed="${qv === v}">${{ auto: 'Automática', pokeball: 'Poké Ball', masterball: 'Master Ball', first: '1ª Ed.' }[v] || esc(VARS[v].n)}</button>`).join('')}</div>` : ''}
+  </div>`;
+}
+function qTile(c, src, n, opts = {}) {
+  const tap = S.settings.qtap || 'add';
+  return `<div class="tile ${n ? '' : (opts.dim ? 'miss' : '')}" data-cid="${esc(c.id)}"><div class="tw">
+    <button class="tmain" data-act="${tap === 'add' ? 'qadd' : 'card'}" data-src="${src}" data-id="${esc(c.id)}" aria-label="${tap === 'add' ? 'Añadir' : 'Ver'} ${esc(c.name)}">
+      ${cimg(c.image, c.name, { alt: opts.alt || '', extra: `<span class="badge" ${n ? '' : 'hidden'}>×${n || 0}</span>` })}
+    </button>
+    ${tap === 'add' ? `<button class="tbtn tminus" data-act="qminus" data-src="${src}" data-id="${esc(c.id)}" aria-label="Quitar una" ${n ? '' : 'hidden'}>−</button>
+    <button class="tbtn tinfo" data-act="card" data-src="${src}" data-id="${esc(c.id)}" aria-label="Ver ficha">i</button>` : ''}</div>
+    <span class="tn">${opts.label || `${esc(c.localId)} · ${esc(c.name)}`}</span>${opts.label2 ? `<span class="tn">${opts.label2}</span>` : ''}
+  </div>`;
+}
+const ownedCount = (src, id) => S.items.filter(i => i.src === src && i.cardId === id).reduce((a, i) => a + (i.qty || 1), 0);
+function paintTile(src, id) {
+  const n = ownedCount(src, id);
+  document.querySelectorAll(`.tile[data-cid="${CSS.escape(id)}"]`).forEach(t => {
+    const b = t.querySelector('.badge'); if (b) { b.hidden = !n; b.textContent = '×' + n; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+    const m = t.querySelector('.tminus'); if (m) m.hidden = !n;
+    if (n) t.classList.remove('miss');
+  });
+}
+let qChain = Promise.resolve();
+function quickAdd(el) {
+  const src = el.dataset.src, id = el.dataset.id;
+  const L = S.settings.exploreLang;
+  const pl = (L === 'ja' && S.settings.qlang === 'ko') ? 'ko' : L;
+  const want = S.settings.qv || 'auto';
+  /* respuesta inmediata en pantalla */
+  const t = document.querySelector(`.tile[data-cid="${CSS.escape(id)}"] .badge`);
+  if (t) { const n = (parseInt(t.textContent.slice(1)) || 0) + 1; t.hidden = false; t.textContent = '×' + n; }
+  if (navigator.vibrate) try { navigator.vibrate(8); } catch {}
+  qChain = qChain.then(async () => {
+    let c, en = null, set = null;
+    try { c = await api(src, '/cards/' + encodeURIComponent(id), 6 * 36e5); } catch { toast('Sin conexión: no se pudo añadir'); paintTile(src, id); return; }
+    if (!c) { paintTile(src, id); return; }
+    const av = availVariants(c);
+    let v = want === 'auto' ? av[0] : want, note = '';
+    if (want !== 'auto' && !av.includes(want) && (c.variants || c.variantsDetailed)) { v = av[0]; note = ` (no tiene ${VARS[want].n}, va como ${VARS[v].n})`; }
+    const k = src + ':' + c.id;
+    S.prices[k] = { ...(S.prices[k] || {}), t: Date.now(), p: c.pricing || null };
+    const ex = S.items.find(i => i.src === src && i.cardId === c.id && i.lang === pl && i.variant === v && !i.graded && i.price == null && i.paid == null && (i.cond || 'Near Mint') === 'Near Mint');
+    if (ex) { ex.qty = (ex.qty || 1) + 1; ex.qadd = Date.now(); }
+    else {
+      if (src !== 'en' && !c.image) { try { en = await api('en', '/cards/' + encodeURIComponent(c.id), 7 * 864e5); } catch {} }
+      try { set = await setInfo(src, c.set.id); } catch {}
+      set ||= { id: c.set?.id, name: c.set?.name, logo: c.set?.logo || '', total: c.set?.cardCount?.official || 0, serie: { id: 'otros', name: 'Otros' }, date: '' };
+      S.items.push({ id: uid(), src, cardId: c.id, name: c.name, enName: en?.name || (src === 'en' ? c.name : ''), localId: c.localId, rarity: c.rarity || '', img: c.image || en?.image || '',
+        set, added: Date.now(), qadd: Date.now(), lang: pl, variant: v, qty: 1, cond: 'Near Mint', paid: null, price: null, notes: '', graded: null });
+    }
+    await save('items'); save('prices');
+    paintTile(src, id); updateSetHead();
+    toast(`+1 ${c.name} · ${VARS[v].n} · ${LANGS[pl].s}${note}`, note ? 3500 : 1400);
+    clearTimeout(quickAdd.h); quickAdd.h = setTimeout(snapshot, 1500);
+  });
+}
+function quickMinus(el) {
+  const src = el.dataset.src, id = el.dataset.id;
+  qChain = qChain.then(async () => {
+    const mine = S.items.filter(i => i.src === src && i.cardId === id).sort((a, b) => (b.qadd || b.added || 0) - (a.qadd || a.added || 0));
+    const it = mine[0]; if (!it) return;
+    if ((it.qty || 1) > 1) it.qty--; else S.items = S.items.filter(i => i !== it);
+    await save('items'); paintTile(src, id); updateSetHead();
+    toast(`−1 ${it.name} · ${VARS[it.variant]?.n || ''}`, 1400);
+    clearTimeout(quickAdd.h); quickAdd.h = setTimeout(snapshot, 1500);
+  });
+}
+function updateSetHead() {
+  const top = cur(); if (top.fn !== viewSet || !top._s) return;
+  const s = top._s, src = LANGS[S.settings.exploreLang].api;
+  const n = new Set(S.items.filter(i => i.src === src && i.set?.id === s.id).map(i => i.cardId)).size, tot = s.cardCount?.official || s.cards.length;
+  const b = $('#setbar'); if (b) b.style.width = Math.min(100, n / (tot || 1) * 100) + '%';
+  const sub = $('#top .sub'); if (sub) sub.textContent = `${s.serie?.name || ''} · ${n}/${tot}`;
+  const a = $('#sf-own'), b2 = $('#sf-miss'); if (a) a.textContent = 'Tengo ' + n; if (b2) b2.textContent = 'Me faltan ' + (s.cards.length - n);
+}
+
 async function viewSet(id, name) {
   const L = S.settings.exploreLang, src = LANGS[L].api;
   let s;
@@ -369,15 +456,15 @@ async function viewSet(id, name) {
   const owned = {};
   for (const it of S.items) if (it.src === src && it.set?.id === s.id) owned[it.cardId] = (owned[it.cardId] || 0) + (it.qty || 1);
   const ownN = Object.keys(owned).length, tot = s.cardCount?.official || cards.length;
-  const f = stack[stack.length - 1].filter || 'all';
+  const top = stack[stack.length - 1]; top._s = s;
+  const f = top.filter || 'all';
   const shown = cards.filter(c => f === 'all' || (f === 'own' ? owned[c.id] : !owned[c.id]));
   return {
-    title: s.name, sub: `${s.serie?.name || ''} · ${ownN}/${tot} · ${s.releaseDate ? new Date(s.releaseDate).getFullYear() : ''}`,
-    html: `<div class="bar" style="margin:0 0 12px"><i style="width:${Math.min(100, ownN / (tot || 1) * 100)}%"></i></div>
-      <div class="chips">${[['all', 'Todas ' + cards.length], ['own', 'Tengo ' + ownN], ['miss', 'Me faltan ' + (cards.length - ownN)]].map(([k, n]) => `<button class="chip" data-act="sfilter" data-f="${k}" aria-pressed="${f === k}">${n}</button>`).join('')}</div>
-      <div class="cgrid">${shown.map(c => `<button class="tile ${owned[c.id] ? '' : (f === 'all' && ownN ? 'miss' : '')}" data-act="card" data-src="${src}" data-id="${esc(c.id)}">
-        ${cimg(c.image, c.name, { alt: enMap[c.localId] || '', extra: owned[c.id] ? `<span class="badge">×${owned[c.id]}</span>` : '' })}
-        <span class="tn">${esc(c.localId)} · ${esc(c.name)}</span></button>`).join('')}</div>`
+    title: s.name, sub: `${s.serie?.name || ''} · ${ownN}/${tot}`,
+    html: `<div class="bar" style="margin:0 0 10px"><i id="setbar" style="width:${Math.min(100, ownN / (tot || 1) * 100)}%"></i></div>
+      ${quickBar(L)}
+      <div class="chips">${[['all', 'Todas ' + cards.length], ['own', 'Tengo ' + ownN], ['miss', 'Me faltan ' + (cards.length - ownN)]].map(([k, n]) => `<button class="chip" data-act="sfilter" data-f="${k}" id="sf-${k}" aria-pressed="${f === k}">${n}</button>`).join('')}</div>
+      <div class="cgrid">${shown.map(c => qTile(c, src, owned[c.id], { alt: enMap[c.localId] || '', dim: f === 'all' && ownN, setId: s.id })).join('')}</div>`
   };
 }
 async function viewSearch(q) {
@@ -397,10 +484,9 @@ async function viewSearch(q) {
   const owned = {}; for (const it of S.items) if (it.src === src) owned[it.cardId] = (owned[it.cardId] || 0) + (it.qty || 1);
   return {
     title: `“${q}”`, sub: `${list.length} resultados · ${LANGS[L].n}`,
-    html: `${searchBox('Buscar carta', q)}${list.length ? `<div class="cgrid">${list.map(c => {
+    html: `${searchBox('Buscar carta', q)}${list.length ? `${quickBar(L)}<div class="cgrid">${list.map(c => {
       const sid = c.id.slice(0, c.id.lastIndexOf('-')); const st = setMap[sid];
-      return `<button class="tile" data-act="card" data-src="${src}" data-id="${esc(c.id)}">${cimg(c.image, c.name, { extra: owned[c.id] ? `<span class="badge">×${owned[c.id]}</span>` : '' })}
-        <span class="tn">${esc(c.name)}</span><span class="tn">${esc(st?.name || sid)} · ${esc(c.localId)}</span></button>`;
+      return qTile(c, src, owned[c.id], { label: esc(c.name), label2: `${esc(st?.name || sid)} · ${esc(c.localId)}` });
     }).join('')}</div>` : `<div class="msg"><b>Sin resultados</b>Prueba con el nombre tal como aparece en la carta en ${LANGS[L].n.toLowerCase()}${L === 'ja' ? ' (en japonés, p. ej. リザードン)' : ''}, o cambia de idioma.</div>`}`
   };
 }
@@ -749,6 +835,11 @@ const ACT = {
   set: el => push(viewSet, el.dataset.id, el.dataset.n),
   sfilter: el => { cur().filter = el.dataset.f; render(true); },
   card: el => push(viewCard, el.dataset.src, el.dataset.id),
+  qadd: el => quickAdd(el),
+  qminus: el => quickMinus(el),
+  qtap: el => { S.settings.qtap = el.dataset.v; save('settings'); render(true); },
+  qv: el => { S.settings.qv = el.dataset.v; save('settings'); document.querySelectorAll('[data-act=qv]').forEach(b => b.setAttribute('aria-pressed', b === el)); },
+  qlang: el => { S.settings.qlang = el.dataset.v; save('settings'); document.querySelectorAll('[data-act=qlang]').forEach(b => b.setAttribute('aria-pressed', b === el)); },
   vsel: el => { cur().v = el.dataset.v; render(true); },
   add: el => { const t = cur(); if (t._c) openItemForm({ src: t.args[0], card: t._c, en: t._en, variant: el.dataset.v }); },
   edit: el => { const it = S.items.find(i => i.id === el.dataset.iid); const t = cur(); if (it) openItemForm({ src: it.src, card: t._c, en: t._en, item: it }); },
