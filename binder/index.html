@@ -181,6 +181,48 @@ details.grp .setrow{background:var(--s2)}
 .badge[hidden]{display:none}
 .badge.pop{animation:pop .25s ease-out}
 @keyframes pop{50%{transform:scale(1.35)}}
+/* modo añadir */
+.addbtn{margin:0 0 12px}
+.addon{display:grid;grid-template-columns:1fr auto;gap:2px 12px;align-items:center;background:color-mix(in srgb,var(--acc) 18%,var(--s1));border:1px solid var(--acc);border-radius:var(--r);padding:12px 14px;margin:0 0 12px}
+.addon b{font-size:16px}
+.addon span{grid-column:1;font-size:13px;color:var(--mut);line-height:1.35}
+.addon .btn{grid-column:2;grid-row:1/3;min-height:42px;padding:8px 14px}
+.obadge{position:absolute;top:6px;left:6px;background:rgba(0,0,0,.75);color:#fff;font-size:11px;font-weight:800;border-radius:999px;padding:2px 7px;z-index:3}
+.tile.picked .tmain{outline:3px solid var(--acc);outline-offset:2px}
+body.adding main{padding-bottom:calc(330px + var(--safe-b))}
+body.adding .tile.miss .cimg{opacity:.75;filter:none}
+#tray{position:fixed;left:0;right:0;bottom:calc(61px + var(--safe-b));z-index:28;display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--s1);border-top:1px solid var(--line)}
+#tray[hidden],#picker[hidden]{display:none}
+#tray .tr-t{flex:1;font-size:14px;color:var(--mut)}
+#tray .tr-t b{color:var(--ink);font-size:18px}
+#tray .btn{min-height:44px;padding:8px 14px;font-size:15px}
+#tray .btn[disabled]{opacity:.45}
+#picker{position:fixed;left:0;right:0;bottom:calc(61px + 65px + var(--safe-b));z-index:29;background:var(--bg);border-top:1px solid var(--line);border-radius:20px 20px 0 0;padding:12px 12px 10px;box-shadow:0 -10px 30px rgba(0,0,0,.35);animation:up .18s ease-out;max-width:640px;margin:0 auto}
+.pk-h{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.pk-th{width:40px;flex:none}
+.pk-h .mid{flex:1}
+.pk-h b{display:block;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pk-h span{font-size:13px;color:var(--mut)}
+.btn.sm{min-height:40px;padding:6px 12px;font-size:14px}
+.pk-v{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.pk-v:has(.pkb:nth-child(6)){grid-template-columns:repeat(3,minmax(0,1fr))}
+.pkb{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;background:var(--s1);border:2px solid transparent;border-radius:14px;padding:8px 2px 6px;min-height:68px}
+.pkb svg{width:30px;height:30px}
+.pkb span{font-size:11px;font-weight:700;line-height:1.1;text-align:center}
+.pkb.on{border-color:var(--acc)}
+.pkb.dim{opacity:.4}
+.pkb i{position:absolute;top:-6px;right:-4px;background:var(--acc);color:var(--acc-ink);font-style:normal;font-size:12px;font-weight:800;border-radius:999px;min-width:22px;height:22px;display:grid;place-items:center;padding:0 5px}
+.pkb:active{transform:scale(.94)}
+.pk-n{font-size:12px;color:var(--mut);margin-top:8px}
+.rvlist{display:flex;flex-direction:column;gap:8px;margin-bottom:16px;max-height:38dvh;overflow:auto}
+.rv{display:flex;align-items:center;gap:10px;background:var(--s1);border-radius:12px;padding:6px 8px}
+.rv .th{width:38px;flex:none}
+.rv .mid{flex:1}
+.rv b{display:block;font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv .mid span{font-size:12px;color:var(--mut)}
+.step.sm{border:0;background:var(--s2)}
+.step.sm button{width:38px;height:38px;font-size:20px}
+.step.sm span{min-width:22px;text-align:center;font-weight:700}
 /* card detail */
 .cd{display:grid;gap:18px}
 @media(min-width:760px){.cd{grid-template-columns:minmax(0,340px) minmax(0,1fr);align-items:start}}
@@ -259,9 +301,11 @@ details.grp .setrow{background:var(--s2)}
 </nav>
 
 <div id="sheet"><div class="bd" data-act="closeSheet"></div><div class="pn" role="dialog" aria-modal="true"><div class="grab"></div><div id="sheetIn"></div></div></div>
+<div id="picker" hidden></div>
+<div id="tray" hidden></div>
 <div id="toast" role="status"></div>
 <input type="file" id="fileImport" accept="application/json,.json" hidden>
 
-<script src="app.js"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

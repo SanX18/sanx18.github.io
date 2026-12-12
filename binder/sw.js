@@ -1,7 +1,7 @@
 /* Mi Binder: funciona sin conexión y guarda las imágenes de cartas ya vistas */
-const SHELL = 'shell-v2';
+const SHELL = 'shell-v3';
 const IMGS = 'imgs-v1';
-const FILES = ['./', 'index.html', 'app.js', 'manifest.json', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+const FILES = ['./', 'index.html', 'app.js?v=3', 'manifest.json', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

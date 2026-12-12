@@ -233,6 +233,7 @@ async function render(keepScroll = false) {
     <span id="sync" class="${syncing ? 'on' : ''}"><i class="spin"></i> ${esc(syncText)}</span>${out.right || ''}`;
   $('#view').innerHTML = out.html;
   document.documentElement.style.setProperty('--toph', $('#top').offsetHeight + 'px');
+  renderAddUI();
   out.after && out.after();
   window.scrollTo(0, keepScroll ? (top.y || 0) : 0);
 }
@@ -356,90 +357,145 @@ async function viewSerie(id, name) {
     }).join('') || '<div class="msg">Sin colecciones.</div>'}</div>`
   };
 }
-/* ---------- añadido rápido ---------- */
-const QV = ['auto', 'normal', 'holo', 'reverse', 'pokeball', 'masterball', 'first'];
-function quickBar(L) {
-  const qv = S.settings.qv || 'auto', tap = S.settings.qtap || 'add';
-  const plangs = L === 'ja' ? ['ja', 'ko'] : [L];
-  const pl = plangs.includes(S.settings.qlang) ? S.settings.qlang : L;
-  return `<div class="qbar">
-    <div class="qrow"><span class="ql">Al tocar</span><div class="seg">${[['add', 'Añadir'], ['view', 'Ver ficha']].map(([k, n]) => `<button data-act="qtap" data-v="${k}" aria-pressed="${tap === k}">${n}</button>`).join('')}</div>
-      ${plangs.length > 1 ? `<div class="seg">${plangs.map(k => `<button data-act="qlang" data-v="${k}" aria-pressed="${pl === k}">${LANGS[k].s}</button>`).join('')}</div>` : `<span class="qlang">${LANGS[L].n}</span>`}</div>
-    ${tap === 'add' ? `<div class="chips qchips">${QV.map(v => `<button class="chip" data-act="qv" data-v="${v}" aria-pressed="${qv === v}">${{ auto: 'Automática', pokeball: 'Poké Ball', masterball: 'Master Ball', first: '1ª Ed.' }[v] || esc(VARS[v].n)}</button>`).join('')}</div>` : ''}
-  </div>`;
+/* ---------- modo «Añadir cartas» ---------- */
+const ADD = { on: false, sel: [], pick: null, hist: [] };
+const PV = ['normal', 'holo', 'reverse', 'pokeball', 'masterball', 'first'];
+const VSHORT = { normal: 'Normal', holo: 'Holo', reverse: 'Reverse', pokeball: 'Poké Ball', masterball: 'Master Ball', first: '1ª Ed.' };
+const VICON = {
+  normal: '<svg viewBox="0 0 32 32"><rect x="8" y="4" width="16" height="24" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/></svg>',
+  holo: '<svg viewBox="0 0 32 32"><rect x="8" y="4" width="16" height="24" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16 9l1.8 4.2L22 15l-4.2 1.8L16 21l-1.8-4.2L10 15l4.2-1.8z" fill="#ffcb05"/></svg>',
+  reverse: '<svg viewBox="0 0 32 32"><defs><linearGradient id="rv" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fd3ff"/><stop offset=".5" stop-color="#ffd2f4"/><stop offset="1" stop-color="#fff29a"/></linearGradient></defs><rect x="8" y="4" width="16" height="24" rx="2.5" fill="url(#rv)"/><rect x="11" y="8" width="10" height="8" rx="1" fill="var(--s1)"/></svg>',
+  pokeball: '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#e5403b"/><g fill="#fff" opacity=".85"><circle cx="11" cy="11" r="2"/><circle cx="21" cy="11" r="2"/><circle cx="16" cy="16" r="2"/><circle cx="11" cy="21" r="2"/><circle cx="21" cy="21" r="2"/></g></svg>',
+  masterball: '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="#7b3fd6"/><g fill="#fff" opacity=".85"><circle cx="11" cy="11" r="2"/><circle cx="21" cy="11" r="2"/><circle cx="16" cy="16" r="2"/><circle cx="11" cy="21" r="2"/><circle cx="21" cy="21" r="2"/></g></svg>',
+  first: '<svg viewBox="0 0 32 32"><rect x="8" y="4" width="16" height="24" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><text x="16" y="21" font-size="11" font-weight="800" text-anchor="middle" fill="currentColor">1</text></svg>'
+};
+const selN = (src, id, v) => ADD.sel.filter(e => e.src === src && e.cardId === id && (!v || e.variant === v)).reduce((a, e) => a + e.qty, 0);
+const selTotal = () => ADD.sel.reduce((a, e) => a + e.qty, 0);
+function addBar(L) {
+  return ADD.on
+    ? `<div class="addon"><b>Modo añadir</b><span>Toca cartas y elige la variante. Al final eliges idioma y estado para todas.</span><button class="btn" data-act="addMode">Salir</button></div>`
+    : `<button class="btn pri full addbtn" data-act="addMode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Añadir cartas</button>`;
 }
 function qTile(c, src, n, opts = {}) {
-  const tap = S.settings.qtap || 'add';
-  return `<div class="tile ${n ? '' : (opts.dim ? 'miss' : '')}" data-cid="${esc(c.id)}"><div class="tw">
-    <button class="tmain" data-act="${tap === 'add' ? 'qadd' : 'card'}" data-src="${src}" data-id="${esc(c.id)}" aria-label="${tap === 'add' ? 'Añadir' : 'Ver'} ${esc(c.name)}">
-      ${cimg(c.image, c.name, { alt: opts.alt || '', extra: `<span class="badge" ${n ? '' : 'hidden'}>×${n || 0}</span>` })}
-    </button>
-    ${tap === 'add' ? `<button class="tbtn tminus" data-act="qminus" data-src="${src}" data-id="${esc(c.id)}" aria-label="Quitar una" ${n ? '' : 'hidden'}>−</button>
-    <button class="tbtn tinfo" data-act="card" data-src="${src}" data-id="${esc(c.id)}" aria-label="Ver ficha">i</button>` : ''}</div>
+  const sel = selN(src, c.id);
+  const picked = ADD.on && ADD.pick && ADD.pick.id === c.id && ADD.pick.src === src;
+  return `<div class="tile ${n || sel ? '' : (opts.dim ? 'miss' : '')} ${picked ? 'picked' : ''}" data-cid="${esc(c.id)}"><div class="tw">
+    <button class="tmain" data-act="${ADD.on ? 'qpick' : 'card'}" data-src="${src}" data-id="${esc(c.id)}" data-img="${esc(c.image || opts.alt || '')}" data-name="${esc(c.name)}" data-lid="${esc(c.localId)}" aria-label="${esc(c.name)}">
+      ${cimg(c.image, c.name, { alt: opts.alt || '', extra: `${n ? `<span class="obadge">×${n}</span>` : ''}<span class="badge" ${sel ? '' : 'hidden'}>+${sel}</span>` })}
+    </button></div>
     <span class="tn">${opts.label || `${esc(c.localId)} · ${esc(c.name)}`}</span>${opts.label2 ? `<span class="tn">${opts.label2}</span>` : ''}
   </div>`;
 }
-const ownedCount = (src, id) => S.items.filter(i => i.src === src && i.cardId === id).reduce((a, i) => a + (i.qty || 1), 0);
 function paintTile(src, id) {
-  const n = ownedCount(src, id);
+  const sel = selN(src, id);
   document.querySelectorAll(`.tile[data-cid="${CSS.escape(id)}"]`).forEach(t => {
-    const b = t.querySelector('.badge'); if (b) { b.hidden = !n; b.textContent = '×' + n; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
-    const m = t.querySelector('.tminus'); if (m) m.hidden = !n;
-    if (n) t.classList.remove('miss');
+    const b = t.querySelector('.badge'); if (b) { b.hidden = !sel; b.textContent = '+' + sel; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+    if (sel) t.classList.remove('miss');
   });
 }
-let qChain = Promise.resolve();
-function quickAdd(el) {
+function renderAddUI() {
+  const show = ADD.on && tab === 'explore';
+  document.body.classList.toggle('adding', show);
+  const tr = $('#tray'), pk = $('#picker');
+  if (!show) { tr.hidden = true; pk.hidden = true; return; }
+  const n = selTotal();
+  tr.hidden = false;
+  tr.innerHTML = `<div class="tr-t"><b>${n}</b> ${n === 1 ? 'carta seleccionada' : 'cartas seleccionadas'}</div>
+    ${n ? `<button class="btn" data-act="selClear">Vaciar</button>` : ''}<button class="btn pri" data-act="review" ${n ? '' : 'disabled'}>Revisar y añadir</button>`;
+  const k = ADD.pick;
+  if (!k) { pk.hidden = true; return; }
+  pk.hidden = false;
+  const vs = PV.filter(v => v !== 'first' || (k.av && k.av.includes('first')));
+  pk.innerHTML = `<div class="pk-h"><div class="pk-th">${cimg(k.img, k.name)}</div><div class="mid"><b>${esc(k.name)}</b><span>${esc(k.lid)} · toca para sumar una</span></div>
+      ${ADD.hist.length ? `<button class="btn sm" data-act="selUndo">Deshacer</button>` : ''}<button class="ib" data-act="pkClose" aria-label="Cerrar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="pk-v">${vs.map(v => { const c = selN(k.src, k.id, v); const dim = k.av && !k.av.includes(v);
+      return `<button class="pkb ${dim ? 'dim' : ''} ${c ? 'on' : ''}" data-act="qsel" data-v="${v}">${VICON[v]}<span>${VSHORT[v]}</span>${c ? `<i>${c}</i>` : ''}</button>`; }).join('')}</div>
+    ${k.av ? `<div class="pk-n">${k.av.length ? 'Variantes que existen de esta carta: ' + k.av.map(v => VSHORT[v] || VARS[v]?.n).join(', ') + '.' : ''}</div>` : ''}`;
+}
+async function qPick(el) {
   const src = el.dataset.src, id = el.dataset.id;
-  const L = S.settings.exploreLang;
-  const pl = (L === 'ja' && S.settings.qlang === 'ko') ? 'ko' : L;
-  const want = S.settings.qv || 'auto';
-  /* respuesta inmediata en pantalla */
-  const t = document.querySelector(`.tile[data-cid="${CSS.escape(id)}"] .badge`);
-  if (t) { const n = (parseInt(t.textContent.slice(1)) || 0) + 1; t.hidden = false; t.textContent = '×' + n; }
+  document.querySelectorAll('.tile.picked').forEach(t => t.classList.remove('picked'));
+  el.closest('.tile')?.classList.add('picked');
+  ADD.pick = { src, id, name: el.dataset.name, img: el.dataset.img, lid: el.dataset.lid, av: null };
+  renderAddUI();
+  try {
+    const c = await api(src, '/cards/' + encodeURIComponent(id), 6 * 36e5);
+    if (c && ADD.pick && ADD.pick.id === id) { ADD.pick.av = availVariants(c); renderAddUI(); }
+  } catch {}
+}
+function qSel(v) {
+  const k = ADD.pick; if (!k) return;
+  let e = ADD.sel.find(x => x.src === k.src && x.cardId === k.id && x.variant === v);
+  if (e) e.qty++; else ADD.sel.push(e = { src: k.src, cardId: k.id, name: k.name, img: k.img, localId: k.lid, variant: v, qty: 1 });
+  ADD.hist.push(e);
   if (navigator.vibrate) try { navigator.vibrate(8); } catch {}
-  qChain = qChain.then(async () => {
-    let c, en = null, set = null;
-    try { c = await api(src, '/cards/' + encodeURIComponent(id), 6 * 36e5); } catch { toast('Sin conexión: no se pudo añadir'); paintTile(src, id); return; }
-    if (!c) { paintTile(src, id); return; }
-    const av = availVariants(c);
-    let v = want === 'auto' ? av[0] : want, note = '';
-    if (want !== 'auto' && !av.includes(want) && (c.variants || c.variantsDetailed)) { v = av[0]; note = ` (no tiene ${VARS[want].n}, va como ${VARS[v].n})`; }
-    const k = src + ':' + c.id;
-    S.prices[k] = { ...(S.prices[k] || {}), t: Date.now(), p: c.pricing || null };
-    const ex = S.items.find(i => i.src === src && i.cardId === c.id && i.lang === pl && i.variant === v && !i.graded && i.price == null && i.paid == null && (i.cond || 'Near Mint') === 'Near Mint');
-    if (ex) { ex.qty = (ex.qty || 1) + 1; ex.qadd = Date.now(); }
-    else {
-      if (src !== 'en' && !c.image) { try { en = await api('en', '/cards/' + encodeURIComponent(c.id), 7 * 864e5); } catch {} }
-      try { set = await setInfo(src, c.set.id); } catch {}
-      set ||= { id: c.set?.id, name: c.set?.name, logo: c.set?.logo || '', total: c.set?.cardCount?.official || 0, serie: { id: 'otros', name: 'Otros' }, date: '' };
-      S.items.push({ id: uid(), src, cardId: c.id, name: c.name, enName: en?.name || (src === 'en' ? c.name : ''), localId: c.localId, rarity: c.rarity || '', img: c.image || en?.image || '',
-        set, added: Date.now(), qadd: Date.now(), lang: pl, variant: v, qty: 1, cond: 'Near Mint', paid: null, price: null, notes: '', graded: null });
-    }
-    await save('items'); save('prices');
-    paintTile(src, id); updateSetHead();
-    toast(`+1 ${c.name} · ${VARS[v].n} · ${LANGS[pl].s}${note}`, note ? 3500 : 1400);
-    clearTimeout(quickAdd.h); quickAdd.h = setTimeout(snapshot, 1500);
-  });
+  paintTile(k.src, k.id); renderAddUI();
 }
-function quickMinus(el) {
-  const src = el.dataset.src, id = el.dataset.id;
-  qChain = qChain.then(async () => {
-    const mine = S.items.filter(i => i.src === src && i.cardId === id).sort((a, b) => (b.qadd || b.added || 0) - (a.qadd || a.added || 0));
-    const it = mine[0]; if (!it) return;
-    if ((it.qty || 1) > 1) it.qty--; else S.items = S.items.filter(i => i !== it);
-    await save('items'); paintTile(src, id); updateSetHead();
-    toast(`−1 ${it.name} · ${VARS[it.variant]?.n || ''}`, 1400);
-    clearTimeout(quickAdd.h); quickAdd.h = setTimeout(snapshot, 1500);
-  });
+function selUndo() {
+  const e = ADD.hist.pop(); if (!e) return;
+  e.qty--; if (e.qty <= 0) ADD.sel = ADD.sel.filter(x => x !== e);
+  paintTile(e.src, e.cardId); renderAddUI();
 }
-function updateSetHead() {
-  const top = cur(); if (top.fn !== viewSet || !top._s) return;
-  const s = top._s, src = LANGS[S.settings.exploreLang].api;
-  const n = new Set(S.items.filter(i => i.src === src && i.set?.id === s.id).map(i => i.cardId)).size, tot = s.cardCount?.official || s.cards.length;
-  const b = $('#setbar'); if (b) b.style.width = Math.min(100, n / (tot || 1) * 100) + '%';
-  const sub = $('#top .sub'); if (sub) sub.textContent = `${s.serie?.name || ''} · ${n}/${tot}`;
-  const a = $('#sf-own'), b2 = $('#sf-miss'); if (a) a.textContent = 'Tengo ' + n; if (b2) b2.textContent = 'Me faltan ' + (s.cards.length - n);
+function openReview() {
+  const L = S.settings.exploreLang;
+  let lang = S.settings.lastLang && LANGS[S.settings.lastLang] ? S.settings.lastLang : L;
+  const list = () => ADD.sel.map((e, i) => `<div class="rv">
+      <div class="th">${cimg(e.img, e.name, { foil: e.variant !== 'normal' ? e.variant : '' })}</div>
+      <div class="mid"><b>${esc(e.name)}</b><span>${esc(e.localId)} · ${esc(VSHORT[e.variant] || e.variant)}</span></div>
+      <div class="step sm"><button type="button" data-rq="${i}" data-d="-1" aria-label="Una menos">−</button><span class="num">${e.qty}</span><button type="button" data-rq="${i}" data-d="1" aria-label="Una más">+</button></div></div>`).join('');
+  sheet(`<h3>Añadir ${selTotal()} ${selTotal() === 1 ? 'carta' : 'cartas'}</h3>
+    <form id="rvf">
+      <div class="rvlist" id="rvl">${list()}</div>
+      <div class="fld"><span class="lb">Idioma de todas</span><div class="wrapchips">${Object.entries(LANGS).map(([k, l]) => `<button type="button" class="chip" data-pick="lang" data-val="${k}" aria-pressed="${lang === k}">${l.n}</button>`).join('')}</div></div>
+      <div class="two">
+        <div class="fld"><label for="r-cond">Estado</label><select id="r-cond">${CONDS.map(x => `<option ${x === (S.settings.lastCond || 'Near Mint') ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+        <div class="fld"><label for="r-paid">Pagaste (€ por carta)</label><input id="r-paid" inputmode="decimal" placeholder="Opcional"></div>
+      </div>
+      <p class="note">Después puedes cambiar cualquier carta por separado (precio, graduación, notas) desde su ficha.</p>
+      <button class="btn pri full" type="submit" id="rvgo">Añadir a mi colección</button>
+    </form>`, () => {
+    const f = $('#rvf');
+    f.addEventListener('click', e => {
+      const p = e.target.closest('[data-pick]');
+      if (p) { lang = p.dataset.val; f.querySelectorAll('[data-pick]').forEach(b => b.setAttribute('aria-pressed', b === p)); }
+      const q = e.target.closest('[data-rq]');
+      if (q) {
+        const en = ADD.sel[+q.dataset.rq]; en.qty += +q.dataset.d;
+        if (en.qty <= 0) { ADD.sel.splice(+q.dataset.rq, 1); ADD.hist = ADD.hist.filter(x => x !== en); }
+        paintTile(en.src, en.cardId); renderAddUI();
+        if (!ADD.sel.length) { closeSheet(); return; }
+        $('#rvl').innerHTML = list(); f.parentElement.querySelector('h3').textContent = `Añadir ${selTotal()} ${selTotal() === 1 ? 'carta' : 'cartas'}`;
+      }
+    });
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const cond = $('#r-cond').value, paid = parseNum($('#r-paid').value), go_ = $('#rvgo');
+      go_.disabled = true;
+      let i = 0, fail = 0, total = selTotal();
+      for (const en of ADD.sel) {
+        go_.textContent = `Añadiendo ${++i} de ${ADD.sel.length}…`;
+        try {
+          const c = await api(en.src, '/cards/' + encodeURIComponent(en.cardId), 6 * 36e5);
+          if (!c) { fail++; continue; }
+          const k = en.src + ':' + c.id;
+          S.prices[k] = { ...(S.prices[k] || {}), t: Date.now(), p: c.pricing || null };
+          const ex = S.items.find(x => x.src === en.src && x.cardId === c.id && x.lang === lang && x.variant === en.variant && !x.graded && x.price == null && x.cond === cond && (x.paid ?? null) === paid);
+          if (ex) { ex.qty = (ex.qty || 1) + en.qty; continue; }
+          let enC = null, set = null;
+          if (en.src !== 'en' && !c.image) { try { enC = await api('en', '/cards/' + encodeURIComponent(c.id), 7 * 864e5); } catch {} }
+          try { set = await setInfo(en.src, c.set.id); } catch {}
+          set ||= { id: c.set?.id, name: c.set?.name, logo: c.set?.logo || '', total: c.set?.cardCount?.official || 0, serie: { id: 'otros', name: 'Otros' }, date: '' };
+          S.items.push({ id: uid(), src: en.src, cardId: c.id, name: c.name, enName: enC?.name || (en.src === 'en' ? c.name : ''), localId: c.localId, rarity: c.rarity || '', img: c.image || enC?.image || en.img || '',
+            set, added: Date.now(), lang, variant: en.variant, qty: en.qty, cond, paid, price: null, notes: '', graded: null });
+        } catch { fail++; }
+      }
+      S.settings.lastLang = lang; S.settings.lastCond = cond;
+      await save('items'); save('prices'); save('settings'); snapshot();
+      ADD.sel = []; ADD.hist = []; ADD.pick = null; ADD.on = false;
+      closeSheet(); render(true);
+      toast(fail ? `Añadidas, pero ${fail} fallaron (¿sin conexión?)` : `${total} ${total === 1 ? 'carta añadida' : 'cartas añadidas'} a tu colección`, 3000);
+    };
+  });
 }
 
 async function viewSet(id, name) {
@@ -462,7 +518,7 @@ async function viewSet(id, name) {
   return {
     title: s.name, sub: `${s.serie?.name || ''} · ${ownN}/${tot}`,
     html: `<div class="bar" style="margin:0 0 10px"><i id="setbar" style="width:${Math.min(100, ownN / (tot || 1) * 100)}%"></i></div>
-      ${quickBar(L)}
+      ${addBar(L)}
       <div class="chips">${[['all', 'Todas ' + cards.length], ['own', 'Tengo ' + ownN], ['miss', 'Me faltan ' + (cards.length - ownN)]].map(([k, n]) => `<button class="chip" data-act="sfilter" data-f="${k}" id="sf-${k}" aria-pressed="${f === k}">${n}</button>`).join('')}</div>
       <div class="cgrid">${shown.map(c => qTile(c, src, owned[c.id], { alt: enMap[c.localId] || '', dim: f === 'all' && ownN, setId: s.id })).join('')}</div>`
   };
@@ -484,7 +540,7 @@ async function viewSearch(q) {
   const owned = {}; for (const it of S.items) if (it.src === src) owned[it.cardId] = (owned[it.cardId] || 0) + (it.qty || 1);
   return {
     title: `“${q}”`, sub: `${list.length} resultados · ${LANGS[L].n}`,
-    html: `${searchBox('Buscar carta', q)}${list.length ? `${quickBar(L)}<div class="cgrid">${list.map(c => {
+    html: `${searchBox('Buscar carta', q)}${list.length ? `${addBar(L)}<div class="cgrid">${list.map(c => {
       const sid = c.id.slice(0, c.id.lastIndexOf('-')); const st = setMap[sid];
       return qTile(c, src, owned[c.id], { label: esc(c.name), label2: `${esc(st?.name || sid)} · ${esc(c.localId)}` });
     }).join('')}</div>` : `<div class="msg"><b>Sin resultados</b>Prueba con el nombre tal como aparece en la carta en ${LANGS[L].n.toLowerCase()}${L === 'ja' ? ' (en japonés, p. ej. リザードン)' : ''}, o cambia de idioma.</div>`}`
@@ -835,11 +891,13 @@ const ACT = {
   set: el => push(viewSet, el.dataset.id, el.dataset.n),
   sfilter: el => { cur().filter = el.dataset.f; render(true); },
   card: el => push(viewCard, el.dataset.src, el.dataset.id),
-  qadd: el => quickAdd(el),
-  qminus: el => quickMinus(el),
-  qtap: el => { S.settings.qtap = el.dataset.v; save('settings'); render(true); },
-  qv: el => { S.settings.qv = el.dataset.v; save('settings'); document.querySelectorAll('[data-act=qv]').forEach(b => b.setAttribute('aria-pressed', b === el)); },
-  qlang: el => { S.settings.qlang = el.dataset.v; save('settings'); document.querySelectorAll('[data-act=qlang]').forEach(b => b.setAttribute('aria-pressed', b === el)); },
+  addMode: () => { if (ADD.on && ADD.sel.length) { openReview(); return; } ADD.on = !ADD.on; ADD.pick = null; render(true); },
+  qpick: el => qPick(el),
+  qsel: el => qSel(el.dataset.v),
+  selUndo: () => selUndo(),
+  pkClose: () => { ADD.pick = null; document.querySelectorAll('.tile.picked').forEach(t => t.classList.remove('picked')); renderAddUI(); },
+  selClear: () => confirmBox('¿Vaciar la selección?', 'Vaciar', () => { const ids = ADD.sel.map(e => [e.src, e.cardId]); ADD.sel = []; ADD.hist = []; ids.forEach(([a, b]) => paintTile(a, b)); renderAddUI(); }, true),
+  review: () => { if (ADD.sel.length) openReview(); },
   vsel: el => { cur().v = el.dataset.v; render(true); },
   add: el => { const t = cur(); if (t._c) openItemForm({ src: t.args[0], card: t._c, en: t._en, variant: el.dataset.v }); },
   edit: el => { const it = S.items.find(i => i.id === el.dataset.iid); const t = cur(); if (it) openItemForm({ src: it.src, card: t._c, en: t._en, item: it }); },
