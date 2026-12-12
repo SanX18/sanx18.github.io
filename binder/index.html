@@ -229,6 +229,9 @@ body.adding .tile.miss .cimg{opacity:.75;filter:none}
 .cd .big{max-width:min(330px,68vw);margin:0 auto;width:100%}
 .cd .big .cimg{border-radius:4.5%/3.3%;box-shadow:0 18px 40px rgba(0,0,0,.35)}
 .vsw{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px}
+.vsw.ilang{margin-top:8px}
+.cimg[data-got]::before{content:attr(data-got);position:absolute;left:8px;right:8px;bottom:8px;z-index:3;background:rgba(0,0,0,.78);color:#fff;font-size:12px;font-weight:600;border-radius:8px;padding:5px 8px;text-align:center}
+.vsw.ilang .chip{padding:5px 12px;min-height:32px;font-size:13px}
 .meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .meta div{background:var(--s1);border-radius:12px;padding:10px 12px}
 .meta span{display:block;font-size:12px;color:var(--mut)}
@@ -306,6 +309,6 @@ body.adding .tile.miss .cimg{opacity:.75;filter:none}
 <div id="toast" role="status"></div>
 <input type="file" id="fileImport" accept="application/json,.json" hidden>
 
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

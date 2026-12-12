@@ -1,7 +1,7 @@
 /* Mi Binder: funciona sin conexión y guarda las imágenes de cartas ya vistas */
-const SHELL = 'shell-v3';
+const SHELL = 'shell-v4';
 const IMGS = 'imgs-v1';
-const FILES = ['./', 'index.html', 'app.js?v=3', 'manifest.json', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
+const FILES = ['./', 'index.html', 'app.js?v=4', 'manifest.json', 'icons/icon-192.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -13,13 +13,15 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   /* imágenes de cartas y logos: primero la caché */
-  if (u.hostname === 'assets.tcgdex.net') {
+  if (u.hostname === 'assets.tcgdex.net' || u.hostname === 'limitlesstcg.nyc3.cdn.digitaloceanspaces.com') {
     e.respondWith(caches.open(IMGS).then(async c => {
-      const hit = await c.match(e.request);
+      const hit = await c.match(e.request.url);
       if (hit) return hit;
-      const r = await fetch(e.request);
-      if (r.ok || r.type === 'opaque') c.put(e.request, r.clone());
-      return r;
+      try {
+        const r = await fetch(e.request.url, { mode: 'cors' });
+        if (r.ok) c.put(e.request.url, r.clone());
+        return r;
+      } catch { return fetch(e.request); }
     }));
     return;
   }
