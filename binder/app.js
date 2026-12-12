@@ -2,7 +2,7 @@
 {
 /* ================= utilidades ================= */
 const API = 'https://api.tcgdex.net/v2';
-const VERSION = 5;
+const VERSION = 6;
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const eur = new Intl.NumberFormat('es-ES', {style:'currency', currency:'EUR'});
@@ -109,7 +109,10 @@ const LIM = 'https://limitlesstcg.nyc3.cdn.digitaloceanspaces.com';
 const LCODE = { es: 'ES', en: 'EN', fr: 'FR', de: 'DE', it: 'IT', pt: 'PT' };
 const pad3 = n => /^\d+$/.test(String(n)) ? String(n).padStart(3, '0') : String(n);
 const swapLang = (base, l) => base.replace(/^(https:\/\/assets\.tcgdex\.net\/)[^/]+\//, `$1${l}/`);
-const codeOf = (setId, tcgOnline) => tcgOnline || (/^[a-z]+$/i.test(setId || '') ? setId.toUpperCase() : '');
+/* código de colección en Limitless. Solo se usa el código oficial; si dos colecciones comparten código, no se usa (daría cartas de otra colección) */
+const LIM_FIX = { swshp: 'SP', wp: 'WP' };
+const NO_LIM = new Set(['30th-c']);
+const codeOf = (setId, official) => NO_LIM.has(setId) ? '' : (LIM_FIX[setId] || official || '');
 /** o = { base, lang, src, code, setId, serieId, localId } → lista de URLs a probar en orden */
 function imgSrcs(o, q = 'low') {
   if (!o) return [];
@@ -118,11 +121,11 @@ function imgSrcs(o, q = 'low') {
   const base = o.base || (o.serieId && o.setId && o.localId != null ? `https://assets.tcgdex.net/${o.src || L}/${o.serieId}/${o.setId}/${o.localId}` : '');
   const tc = l => base ? `${swapLang(base, l)}/${q}.webp` : '';
   const sz = q === 'high' ? 'LG' : 'SM';
-  const code = o.code || codeOf(o.setId);
+  const code = NO_LIM.has(o.setId) ? '' : (o.code || codeOf(o.setId));
   const lim = l => code && o.localId != null && LCODE[l] ? `${LIM}/tpci/${code}/${code}_${pad3(o.localId)}_R_${LCODE[l]}_${sz}.png` : '';
   const asian = ['ja', 'ko'].includes(L) || ['ja', 'ko'].includes(o.src);
   const limJP = o.setId && o.localId != null ? `${LIM}/tpc/${o.setId}/${o.setId}_${pad3(o.localId)}_R_JP_${sz}.png` : '';
-  const ptcg = /^[a-z]+$/i.test(o.setId || '') && /^\d+$/.test(String(o.localId)) ? `https://images.pokemontcg.io/${o.setId.toLowerCase()}/${parseInt(o.localId, 10)}${q === 'high' ? '_hires' : ''}.png` : '';
+  const ptcg = /^[a-z]+$/i.test(o.setId || '') && !['sp', 'wp', 'rc', 'jumbo', 'miscp'].includes(o.setId) && /^\d+$/.test(String(o.localId)) ? `https://images.pokemontcg.io/${o.setId.toLowerCase()}/${parseInt(o.localId, 10)}${q === 'high' ? '_hires' : ''}.png` : '';
   const out = asian ? [tc(L), tc('ja'), limJP, base && `${base}/${q}.webp`]
                     : [tc(L), lim(L), tc('en'), lim('en'), ptcg, base && `${base}/${q}.webp`];
   return [...new Set(out.filter(Boolean))];
@@ -582,7 +585,7 @@ async function viewSearch(q) {
 /* ================= DETALLE DE CARTA ================= */
 function availVariants(c) {
   const out = new Set();
-  for (const v of c.variantsDetailed || []) {
+  for (const v of c.variants_detailed || c.variantsDetailed || []) {
     const foil = (v.foil || '').toLowerCase(), st = (v.stamp || []).join(' ');
     if (/1st/.test(st)) out.add('first');
     else if (st) out.add('promo');
@@ -980,6 +983,8 @@ addEventListener('touchend', e => { if (sx == null) return; const t = e.changedT
   const [items, sealed, history, prices, settings] = await Promise.all(['items', 'sealed', 'history', 'prices', 'settings'].map(k => DB.get(k)));
   S.items = items || []; S.sealed = sealed || []; S.history = history || {}; S.prices = prices || {};
   Object.assign(S.settings, settings || {});
+  /* corrige códigos de colección deducidos por versiones anteriores */
+  for (const it of S.items) if (it.set && (NO_LIM.has(it.set.id) || (/^[a-z]+$/i.test(it.set.id || '') && !LIM_FIX[it.set.id] && it.set.code === String(it.set.id).toUpperCase() && it.set.id !== 'mep'))) it.set.code = undefined;
   let t = 'home'; try { t = localStorage.getItem('tab') || 'home'; } catch {}
   go(TABS[t] ? t : 'home');
   refreshPrices();
